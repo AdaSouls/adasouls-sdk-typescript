@@ -355,3 +355,55 @@ export function erc20Transfer(payment: Readonly<PaymentInstruction>): Erc20Trans
   const amount = toBaseUnits(payment.amount, token.decimals).toString(16).padStart(64, "0");
   return { chainId: chain.chainId, to: token.address as `0x${string}`, data: `0xa9059cbb${recipient}${amount}`, value: 0n };
 }
+
+/** Where a guarded agent sends its payments: its owner's Safe has a Zodiac Roles Modifier, and the agent's signer has a role on it. */
+export interface RolesGuard {
+  /** The Safe's Roles Modifier: the transaction goes to it. */
+  rolesModifier: string;
+  /** The agent's role: the name the owners gave it (at most 31 characters), or its bytes32 key. */
+  roleKey: string;
+}
+
+export interface RolesPaymentCall {
+  chainId: number;
+  /** The Roles Modifier: the transaction goes to it, not to the token or the recipient. */
+  to: `0x${string}`;
+  /** execTransactionWithRole(token, 0, transfer(recipient, amount), call, roleKey, shouldRevert = true), ABI-encoded. */
+  data: `0x${string}`;
+  value: 0n;
+}
+
+const word = (hex: string) => hex.padStart(64, "0");
+
+function roleKeyWord(roleKey: string): string {
+  if (/^0x[0-9a-fA-F]{64}$/.test(roleKey)) return roleKey.slice(2).toLowerCase();
+  const bytes = new TextEncoder().encode(roleKey);
+  if (bytes.length === 0 || bytes.length > 31) throw new AdaSoulsError(`role key "${roleKey}" must be 1 to 31 characters, or a bytes32`);
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("").padEnd(64, "0");
+}
+
+/**
+ * The transaction that makes an authorized payment from the owners'
+ * Safe, for an agent whose signer has a Zodiac Roles role on it: the
+ * same `transfer` as `erc20Transfer`, sent through the Roles Modifier
+ * with the agent's own key
+ * (`walletClient.sendTransaction(rolesPayment(p, guard))`). The Safe
+ * pays, and the chain refuses the payment if it is outside the role:
+ * the transaction then reverts and nothing moves.
+ */
+export function rolesPayment(payment: Readonly<PaymentInstruction>, guard: Readonly<RolesGuard>): RolesPaymentCall {
+  if (!/^0x[0-9a-fA-F]{40}$/.test(guard.rolesModifier)) throw new AdaSoulsError(`"${guard.rolesModifier}" isn't an address`);
+  const transfer = erc20Transfer(payment);
+  const inner = transfer.data.slice(2); // 4 + 32 + 32 bytes
+  const data =
+    "c6fe8747" + // execTransactionWithRole(address,uint256,bytes,uint8,bytes32,bool)
+    word(transfer.to.slice(2).toLowerCase()) +
+    word("0") + // value
+    word((6 * 32).toString(16)) + // where the bytes start, after the six head words
+    word("0") + // operation: call, never delegatecall
+    roleKeyWord(guard.roleKey) +
+    word("1") + // shouldRevert: a refused or failed transfer reverts the transaction
+    word((inner.length / 2).toString(16)) +
+    inner.padEnd(Math.ceil(inner.length / 64) * 64, "0");
+  return { chainId: transfer.chainId, to: guard.rolesModifier as `0x${string}`, data: `0x${data}`, value: 0n };
+}

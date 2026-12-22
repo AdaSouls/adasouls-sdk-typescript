@@ -12,6 +12,7 @@ import {
   PaymentNotReportedError,
   PaymentNotSentError,
   erc20Transfer,
+  rolesPayment,
   type GuardedWalletOptions,
   type SendPayment,
 } from "../src/guarded-wallet.js";
@@ -369,5 +370,40 @@ describe("erc20Transfer", () => {
     expect(() => erc20Transfer({ ...base, asset: "DOGE" })).toThrow(/no known token/);
     expect(() => erc20Transfer({ ...base, chain: "mock-chain" })).toThrow(/no known token/);
     expect(() => erc20Transfer({ ...base, to: "vitalik.eth" })).toThrow(/isn't an address/);
+  });
+});
+
+describe("rolesPayment", () => {
+  const payment = { economicActionId: "eco_1", chain: "base-sepolia", from: "0xfrom", to: "0x3333333333333333333333333333333333333333", amount: "12.5", asset: "USDC" };
+  const guard = { rolesModifier: "0x5555555555555555555555555555555555555555", roleKey: "treasury-agent" };
+  // What viem encodes for execTransactionWithRole(USDC, 0, transfer(to, 12.5 USDC), 0, "treasury-agent", true):
+  // the same call adasouls-engine's rolesTransfer builds, which pays and is refused as expected on a fork of Base Sepolia.
+  const EXPECTED =
+    "0xc6fe8747" +
+    "000000000000000000000000036cbd53842c5426634e7929541ec2318f3dcf7e" +
+    "0".repeat(64) +
+    "00000000000000000000000000000000000000000000000000000000000000c0" +
+    "0".repeat(64) +
+    "74726561737572792d6167656e74000000000000000000000000000000000000" +
+    "0000000000000000000000000000000000000000000000000000000000000001" +
+    "0000000000000000000000000000000000000000000000000000000000000044" +
+    "a9059cbb0000000000000000000000003333333333333333333333333333333333333333" +
+    "0000000000000000000000000000000000000000000000000000000000bebc20" +
+    "0".repeat(56);
+
+  it("wraps the transfer in execTransactionWithRole, sent to the Roles Modifier, exactly", () => {
+    expect(rolesPayment(payment, guard)).toEqual({ chainId: 84532, to: guard.rolesModifier, data: EXPECTED, value: 0n });
+  });
+
+  it("takes the role's bytes32 key as well as its name", () => {
+    const key = "0x74726561737572792d6167656e74000000000000000000000000000000000000";
+    expect(rolesPayment(payment, { ...guard, roleKey: key }).data).toBe(EXPECTED);
+  });
+
+  it("refuses what it can't encode exactly", () => {
+    expect(() => rolesPayment(payment, { ...guard, rolesModifier: "roles.eth" })).toThrow(/isn't an address/);
+    expect(() => rolesPayment(payment, { ...guard, roleKey: "" })).toThrow(/1 to 31 characters/);
+    expect(() => rolesPayment(payment, { ...guard, roleKey: "x".repeat(32) })).toThrow(/1 to 31 characters/);
+    expect(() => rolesPayment({ ...payment, asset: "DOGE" }, guard)).toThrow(/no known token/);
   });
 });
