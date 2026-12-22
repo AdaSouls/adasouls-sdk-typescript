@@ -12,8 +12,9 @@ export {
   PaymentNotReportedError,
   PaymentNotSentError,
   erc20Transfer,
+  rolesPayment,
 } from "./guarded-wallet.js";
-export type { Erc20TransferCall, FindPayment, GuardedWalletOptions, Paid, PayInput, SendPayment } from "./guarded-wallet.js";
+export type { Erc20TransferCall, RolesGuard, RolesPaymentCall, FindPayment, GuardedWalletOptions, Paid, PayInput, SendPayment } from "./guarded-wallet.js";
 export { FilePaymentStore, MemoryPaymentStore } from "./payment-store.js";
 export type { PaymentRecord, PaymentStore } from "./payment-store.js";
 export * from "./errors.js";
