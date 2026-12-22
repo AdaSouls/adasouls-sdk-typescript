@@ -1,5 +1,11 @@
 # @adasouls/sdk
 
+## 0.10.0
+
+### Minor Changes
+
+- [#19](https://github.com/AdaSouls/adasouls-sdk-typescript/pull/19) [`234ac16`](https://github.com/AdaSouls/adasouls-sdk-typescript/commit/234ac16f7dc9fdb321a7e51b22838130ad275652) Thanks [@MatiFalcone](https://github.com/MatiFalcone)! - `rolesPayment(payment, { rolesModifier, roleKey })`: the transaction for an agent whose signer has a Zodiac Roles role on its owner's Safe. The agent sends it with its own key, the Safe pays, and the chain refuses anything outside the role (ADA-97, pay only). `erc20Transfer` is unchanged for agents that pay from a plain wallet.
+
 ## 0.9.0
 
 ### Minor Changes
