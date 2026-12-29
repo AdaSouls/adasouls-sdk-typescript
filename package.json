@@ -49,6 +49,6 @@
     "eslint": "^9.14.0",
     "typescript": "^5.6.0",
     "typescript-eslint": "^8.15.0",
-    "vitest": "^4.1.11"
+    "vitest": "^5.1.2"
   }
 }
